@@ -60,6 +60,9 @@ fi
 echo "Checking for uncommitted changes in generated _sync directories"
 python3 tools/unasync.py --check
 
+echo "Checking that the asyncio client signatures match cimpl.pyi"
+python3 tools/generate_aio_signatures.py --check
+
 uv pip install .
 
 echo "Checking if KafkaError stub has up to date error codes"
