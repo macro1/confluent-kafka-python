@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from __future__ import annotations
+
 import asyncio
 import concurrent.futures
 import logging
@@ -32,24 +34,25 @@ from ._kafka_batch_executor import ProducerBatchExecutor
 from ._producer_batch_processor import ProducerBatchManager
 
 if TYPE_CHECKING:
-    # ParamSpec and Concatenate only mean anything to a type checker, and type
-    # checkers always have typing_extensions available, so the runtime below
-    # needs neither and this costs no dependency on any Python version.
+    # typing has no ParamSpec on Python 3.9, and typing_extensions is a runtime dependency only below 3.11.
     from typing_extensions import Concatenate, ParamSpec
 
     _P = ParamSpec('_P')
     _R = TypeVar('_R')
 
-    def _lift(
-        method: Callable[Concatenate[Producer, _P], _R],
-    ) -> Callable[Concatenate['AIOProducer', _P], Coroutine[Any, Any, _R]]:
-        """The type of a Producer method as an AIOProducer coroutine method."""
-        ...
 
-else:
+def _forward(
+    method: Callable[Concatenate[Producer, _P], _R],
+) -> Callable[Concatenate[AIOProducer, _P], Coroutine[Any, Any, _R]]:
+    name = method.__name__
 
-    def _lift(method: object) -> object:
-        return method
+    async def forward(self: AIOProducer, *args: _P.args, **kwargs: _P.kwargs) -> _R:
+        return await self._call(getattr(self._producer, name), *args, **kwargs)
+
+    forward.__name__ = name
+    forward.__qualname__ = f'AIOProducer.{name}'
+    forward.__doc__ = method.__doc__
+    return forward
 
 
 logger = logging.getLogger(__name__)
@@ -242,8 +245,7 @@ class AIOProducer:
 
         return result
 
-    @_common.typed_as(_lift(Producer.flush))
-    async def flush(self, *args: Any, **kwargs: Any) -> Any:
+    async def flush(self, timeout: float = -1) -> int:
         """Waits until all messages are delivered or timeout
 
         This method performs a complete flush:
@@ -257,10 +259,9 @@ class AIOProducer:
             self._buffer_timeout_manager.mark_activity()
 
         # Then flush the underlying producer and wait for delivery confirmation
-        return await self._call(self._producer.flush, *args, **kwargs)
+        return await self._call(self._producer.flush, timeout)
 
-    @_common.typed_as(_lift(Producer.purge))
-    async def purge(self, *args: Any, **kwargs: Any) -> Any:
+    async def purge(self, in_queue: bool = True, in_flight: bool = True, blocking: bool = True) -> None:
         """Purges messages from internal queues - may block during cleanup"""
         # Cancel all pending futures
         self._batch_processor.cancel_pending_futures()
@@ -271,46 +272,35 @@ class AIOProducer:
         # Update buffer activity since we cleared the buffer
         self._buffer_timeout_manager.mark_activity()
 
-        return await self._call(self._producer.purge, *args, **kwargs)
+        await self._call(self._producer.purge, in_queue, in_flight, blocking)
 
-    @_common.typed_as(_lift(Producer.list_topics))
-    async def list_topics(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._producer.list_topics, *args, **kwargs)
-
-    @_common.typed_as(_lift(Producer.cluster_id))
-    async def cluster_id(self, *args: Any, **kwargs: Any) -> str:
-        """
+    list_topics = _forward(Producer.list_topics)
+    cluster_id = _forward(Producer.cluster_id)
+    cluster_id.__doc__ = """
         Request the id of the cluster the producer is connected to. See :py:func:`Producer.cluster_id`.
 
         *This API is experimental and subject to incompatible changes in future versions of the library.*
         """
-        return await self._call(self._producer.cluster_id, *args, **kwargs)
 
     # ========================================================================
     # TRANSACTION OPERATIONS - Kafka transaction support
     # ========================================================================
 
-    @_common.typed_as(_lift(Producer.init_transactions))
-    async def init_transactions(self, *args: Any, **kwargs: Any) -> Any:
-        """Network call to initialize transactions"""
-        return await self._call(self._producer.init_transactions, *args, **kwargs)
+    init_transactions = _forward(Producer.init_transactions)
+    init_transactions.__doc__ = """Network call to initialize transactions"""
 
-    @_common.typed_as(_lift(Producer.begin_transaction))
-    async def begin_transaction(self, *args: Any, **kwargs: Any) -> Any:
+    async def begin_transaction(self) -> None:
         """Network call to begin transaction"""
 
         # Flush messages to set a clean state before entering a transaction
         await self.flush()
 
-        return await self._call(self._producer.begin_transaction, *args, **kwargs)
+        await self._call(self._producer.begin_transaction)
 
-    @_common.typed_as(_lift(Producer.send_offsets_to_transaction))
-    async def send_offsets_to_transaction(self, *args: Any, **kwargs: Any) -> Any:
-        """Network call to send offsets to transaction"""
-        return await self._call(self._producer.send_offsets_to_transaction, *args, **kwargs)
+    send_offsets_to_transaction = _forward(Producer.send_offsets_to_transaction)
+    send_offsets_to_transaction.__doc__ = """Network call to send offsets to transaction"""
 
-    @_common.typed_as(_lift(Producer.commit_transaction))
-    async def commit_transaction(self, *args: Any, **kwargs: Any) -> Any:
+    async def commit_transaction(self, timeout: float = -1, /) -> None:
         """Commit transaction after flushing all buffered messages"""
 
         # Flush to ensure messages in the local batch_processor buffer are
@@ -318,10 +308,9 @@ class AIOProducer:
         await self.flush()
 
         # Then commit transaction
-        return await self._call(self._producer.commit_transaction, *args, **kwargs)
+        await self._call(self._producer.commit_transaction, timeout)
 
-    @_common.typed_as(_lift(Producer.abort_transaction))
-    async def abort_transaction(self, *args: Any, **kwargs: Any) -> Any:
+    async def abort_transaction(self, timeout: float = -1, /) -> None:
         """Network call to abort transaction
 
         Messages produced before the call (i.e. inside the transaction boundary) will be aborted.
@@ -336,16 +325,14 @@ class AIOProducer:
         # delivered to librdkafka
         await self.flush()
 
-        return await self._call(self._producer.abort_transaction, *args, **kwargs)
+        await self._call(self._producer.abort_transaction, timeout)
 
     # ========================================================================
     # AUTHENTICATION AND SECURITY
     # ========================================================================
 
-    @_common.typed_as(_lift(Producer.set_sasl_credentials))
-    async def set_sasl_credentials(self, *args: Any, **kwargs: Any) -> Any:
-        """Authentication operation that may involve network calls"""
-        return await self._call(self._producer.set_sasl_credentials, *args, **kwargs)
+    set_sasl_credentials = _forward(Producer.set_sasl_credentials)
+    set_sasl_credentials.__doc__ = """Authentication operation that may involve network calls"""
 
     # ========================================================================
     # BATCH PROCESSING OPERATIONS - Delegated to BatchProcessor

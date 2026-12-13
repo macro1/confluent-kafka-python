@@ -394,7 +394,7 @@ class TestAIOProducer:
         # Test purge clears buffers
         with patch.object(producer, '_call') as mock_call:
             await producer.purge()
-            mock_call.assert_called_with(producer._producer.purge)
+            mock_call.assert_called_with(producer._producer.purge, True, True, True)
 
         assert producer._batch_processor.get_buffer_size() == 0
         assert len(producer._batch_processor._buffer_futures) == 0

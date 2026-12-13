@@ -5,7 +5,9 @@
 ### Enhancements
 - `AIOConsumer` and `AIOProducer` methods that take the arguments of the `Consumer` or
   `Producer` method of the same name now have its type hints. `AIOConsumer.subscribe()`
-  callbacks are typed as keyword-only coroutine functions.
+  callbacks are typed as keyword-only coroutine functions. `subscribe()`, `AIOConsumer.close()`,
+  `flush()`, `purge()` and the transaction methods now check their arguments when you call them,
+  and a positional callback to `subscribe()` raises `TypeError`.
 
 ### Fixes
 - Fix a slowdown of `AvroSerializer` and `AvroDeserializer` (#2255): they expanded the
