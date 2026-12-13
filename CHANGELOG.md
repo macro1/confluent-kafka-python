@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Enhancements
+- `AIOConsumer` and `AIOProducer` methods that pass a call on to `Consumer` or `Producer`
+  now declare the result type of that method, so type checkers no longer infer `Any`.
+
 ### Fixes
 - Fix a slowdown of `AvroSerializer` and `AvroDeserializer` (#2255): they expanded the
   schema with `fastavro.expand_schema` and walked it for inline tags on every message.
