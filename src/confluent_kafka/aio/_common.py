@@ -19,33 +19,11 @@ import contextvars
 import functools
 import itertools
 import logging
-from typing import TYPE_CHECKING, Any, Callable, Coroutine, Dict, Iterator, Optional, Tuple, TypeVar
+from typing import Any, Callable, Dict, Iterator, Optional, Tuple, TypeVar
 
 from confluent_kafka import cimpl
 
 T = TypeVar('T')
-
-if TYPE_CHECKING:
-
-    def typed_as(signature: T) -> Callable[[Callable[..., Coroutine[Any, Any, Any]]], T]:
-        """Internal use only. Give the decorated method the type of ``signature``.
-
-        AIOConsumer and AIOProducer use it on the methods that take the arguments
-        of the Consumer or Producer method of the same name and return its result,
-        so that the method has the parameters of that method without repeating them.
-
-        Args:
-            signature: A callable whose type the decorated method gets.
-
-        Returns:
-            A decorator that returns the method unchanged.
-        """
-        ...
-
-else:
-
-    def typed_as(signature: object) -> object:
-        return lambda method: method
 
 
 # TODO NOGIL: Fix for fire and forget tasks created inside callbacks.

@@ -24,7 +24,6 @@ except ImportError:
     from typing_extensions import Self
 
 import confluent_kafka
-from confluent_kafka import Producer
 
 from .. import _common as _common
 from ._buffer_timeout_manager import BufferTimeoutManager
@@ -32,10 +31,10 @@ from ._kafka_batch_executor import ProducerBatchExecutor
 from ._producer_batch_processor import ProducerBatchManager
 
 if TYPE_CHECKING:
-    # ParamSpec and Concatenate only mean anything to a type checker, and type
-    # checkers always have typing_extensions available, so the runtime below
-    # needs neither and this costs no dependency on any Python version.
+    # Type checkers always have typing_extensions, so this import adds no runtime dependency.
     from typing_extensions import Concatenate, ParamSpec
+
+    from confluent_kafka import Producer
 
     _P = ParamSpec('_P')
     _R = TypeVar('_R')
@@ -45,11 +44,6 @@ if TYPE_CHECKING:
     ) -> Callable[Concatenate['AIOProducer', _P], Coroutine[Any, Any, _R]]:
         """The type of a Producer method as an AIOProducer coroutine method."""
         ...
-
-else:
-
-    def _lift(method: object) -> object:
-        return method
 
 
 logger = logging.getLogger(__name__)
@@ -242,110 +236,140 @@ class AIOProducer:
 
         return result
 
-    @_common.typed_as(_lift(Producer.flush))
-    async def flush(self, *args: Any, **kwargs: Any) -> Any:
-        """Waits until all messages are delivered or timeout
+    if TYPE_CHECKING:
+        flush = _lift(Producer.flush)
+    else:
 
-        This method performs a complete flush:
-        1. Flushes any buffered messages from local buffer to librdkafka
-        2. Waits for librdkafka to deliver/acknowledge all messages
-        """
-        # First, flush any remaining messages in the buffer for all topics
-        if not self._batch_processor.is_buffer_empty():
-            await self._flush_buffer()
-            # Update buffer activity since we just flushed
+        async def flush(self, *args: Any, **kwargs: Any) -> Any:
+            """Waits until all messages are delivered or timeout
+
+            This method performs a complete flush:
+            1. Flushes any buffered messages from local buffer to librdkafka
+            2. Waits for librdkafka to deliver/acknowledge all messages
+            """
+            # First, flush any remaining messages in the buffer for all topics
+            if not self._batch_processor.is_buffer_empty():
+                await self._flush_buffer()
+                # Update buffer activity since we just flushed
+                self._buffer_timeout_manager.mark_activity()
+
+            # Then flush the underlying producer and wait for delivery confirmation
+            return await self._call(self._producer.flush, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        purge = _lift(Producer.purge)
+    else:
+
+        async def purge(self, *args: Any, **kwargs: Any) -> Any:
+            """Purges messages from internal queues - may block during cleanup"""
+            # Cancel all pending futures
+            self._batch_processor.cancel_pending_futures()
+
+            # Clear local message buffer and futures
+            self._batch_processor.clear_buffer()
+
+            # Update buffer activity since we cleared the buffer
             self._buffer_timeout_manager.mark_activity()
 
-        # Then flush the underlying producer and wait for delivery confirmation
-        return await self._call(self._producer.flush, *args, **kwargs)
+            return await self._call(self._producer.purge, *args, **kwargs)
 
-    @_common.typed_as(_lift(Producer.purge))
-    async def purge(self, *args: Any, **kwargs: Any) -> Any:
-        """Purges messages from internal queues - may block during cleanup"""
-        # Cancel all pending futures
-        self._batch_processor.cancel_pending_futures()
+    if TYPE_CHECKING:
+        list_topics = _lift(Producer.list_topics)
+    else:
 
-        # Clear local message buffer and futures
-        self._batch_processor.clear_buffer()
+        async def list_topics(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._producer.list_topics, *args, **kwargs)
 
-        # Update buffer activity since we cleared the buffer
-        self._buffer_timeout_manager.mark_activity()
+    if TYPE_CHECKING:
+        cluster_id = _lift(Producer.cluster_id)
+    else:
 
-        return await self._call(self._producer.purge, *args, **kwargs)
+        async def cluster_id(self, *args: Any, **kwargs: Any) -> str:
+            """
+            Request the id of the cluster the producer is connected to. See :py:func:`Producer.cluster_id`.
 
-    @_common.typed_as(_lift(Producer.list_topics))
-    async def list_topics(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._producer.list_topics, *args, **kwargs)
-
-    @_common.typed_as(_lift(Producer.cluster_id))
-    async def cluster_id(self, *args: Any, **kwargs: Any) -> str:
-        """
-        Request the id of the cluster the producer is connected to. See :py:func:`Producer.cluster_id`.
-
-        *This API is experimental and subject to incompatible changes in future versions of the library.*
-        """
-        return await self._call(self._producer.cluster_id, *args, **kwargs)
+            *This API is experimental and subject to incompatible changes in future versions of the library.*
+            """
+            return await self._call(self._producer.cluster_id, *args, **kwargs)
 
     # ========================================================================
     # TRANSACTION OPERATIONS - Kafka transaction support
     # ========================================================================
 
-    @_common.typed_as(_lift(Producer.init_transactions))
-    async def init_transactions(self, *args: Any, **kwargs: Any) -> Any:
-        """Network call to initialize transactions"""
-        return await self._call(self._producer.init_transactions, *args, **kwargs)
+    if TYPE_CHECKING:
+        init_transactions = _lift(Producer.init_transactions)
+    else:
 
-    @_common.typed_as(_lift(Producer.begin_transaction))
-    async def begin_transaction(self, *args: Any, **kwargs: Any) -> Any:
-        """Network call to begin transaction"""
+        async def init_transactions(self, *args: Any, **kwargs: Any) -> Any:
+            """Network call to initialize transactions"""
+            return await self._call(self._producer.init_transactions, *args, **kwargs)
 
-        # Flush messages to set a clean state before entering a transaction
-        await self.flush()
+    if TYPE_CHECKING:
+        begin_transaction = _lift(Producer.begin_transaction)
+    else:
 
-        return await self._call(self._producer.begin_transaction, *args, **kwargs)
+        async def begin_transaction(self, *args: Any, **kwargs: Any) -> Any:
+            """Network call to begin transaction"""
 
-    @_common.typed_as(_lift(Producer.send_offsets_to_transaction))
-    async def send_offsets_to_transaction(self, *args: Any, **kwargs: Any) -> Any:
-        """Network call to send offsets to transaction"""
-        return await self._call(self._producer.send_offsets_to_transaction, *args, **kwargs)
+            # Flush messages to set a clean state before entering a transaction
+            await self.flush()
 
-    @_common.typed_as(_lift(Producer.commit_transaction))
-    async def commit_transaction(self, *args: Any, **kwargs: Any) -> Any:
-        """Commit transaction after flushing all buffered messages"""
+            return await self._call(self._producer.begin_transaction, *args, **kwargs)
 
-        # Flush to ensure messages in the local batch_processor buffer are
-        # delivered to librdkafka
-        await self.flush()
+    if TYPE_CHECKING:
+        send_offsets_to_transaction = _lift(Producer.send_offsets_to_transaction)
+    else:
 
-        # Then commit transaction
-        return await self._call(self._producer.commit_transaction, *args, **kwargs)
+        async def send_offsets_to_transaction(self, *args: Any, **kwargs: Any) -> Any:
+            """Network call to send offsets to transaction"""
+            return await self._call(self._producer.send_offsets_to_transaction, *args, **kwargs)
 
-    @_common.typed_as(_lift(Producer.abort_transaction))
-    async def abort_transaction(self, *args: Any, **kwargs: Any) -> Any:
-        """Network call to abort transaction
+    if TYPE_CHECKING:
+        commit_transaction = _lift(Producer.commit_transaction)
+    else:
 
-        Messages produced before the call (i.e. inside the transaction boundary) will be aborted.
-        Messages that are still in flight may be failed by librdkafka as they are considered
-        outside the transaction boundary.
-        Refer to librdkafka documentation section "Transactional producer API"
-        for more details:
-        https://github.com/confluentinc/librdkafka/blob/master/INTRODUCTION.md#transactional-producer
-        """
+        async def commit_transaction(self, *args: Any, **kwargs: Any) -> Any:
+            """Commit transaction after flushing all buffered messages"""
 
-        # Flush to ensure messages in the local batch_processor buffer are
-        # delivered to librdkafka
-        await self.flush()
+            # Flush to ensure messages in the local batch_processor buffer are
+            # delivered to librdkafka
+            await self.flush()
 
-        return await self._call(self._producer.abort_transaction, *args, **kwargs)
+            # Then commit transaction
+            return await self._call(self._producer.commit_transaction, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        abort_transaction = _lift(Producer.abort_transaction)
+    else:
+
+        async def abort_transaction(self, *args: Any, **kwargs: Any) -> Any:
+            """Network call to abort transaction
+
+            Messages produced before the call (i.e. inside the transaction boundary) will be aborted.
+            Messages that are still in flight may be failed by librdkafka as they are considered
+            outside the transaction boundary.
+            Refer to librdkafka documentation section "Transactional producer API"
+            for more details:
+            https://github.com/confluentinc/librdkafka/blob/master/INTRODUCTION.md#transactional-producer
+            """
+
+            # Flush to ensure messages in the local batch_processor buffer are
+            # delivered to librdkafka
+            await self.flush()
+
+            return await self._call(self._producer.abort_transaction, *args, **kwargs)
 
     # ========================================================================
     # AUTHENTICATION AND SECURITY
     # ========================================================================
 
-    @_common.typed_as(_lift(Producer.set_sasl_credentials))
-    async def set_sasl_credentials(self, *args: Any, **kwargs: Any) -> Any:
-        """Authentication operation that may involve network calls"""
-        return await self._call(self._producer.set_sasl_credentials, *args, **kwargs)
+    if TYPE_CHECKING:
+        set_sasl_credentials = _lift(Producer.set_sasl_credentials)
+    else:
+
+        async def set_sasl_credentials(self, *args: Any, **kwargs: Any) -> Any:
+            """Authentication operation that may involve network calls"""
+            return await self._call(self._producer.set_sasl_credentials, *args, **kwargs)
 
     # ========================================================================
     # BATCH PROCESSING OPERATIONS - Delegated to BatchProcessor

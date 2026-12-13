@@ -23,15 +23,14 @@ except ImportError:
     from typing_extensions import Self
 
 import confluent_kafka
-from confluent_kafka import Consumer, TopicPartition
 
 from . import _common as _common
 
 if TYPE_CHECKING:
-    # ParamSpec and Concatenate only mean anything to a type checker, and type
-    # checkers always have typing_extensions available, so the runtime below
-    # needs neither and this costs no dependency on any Python version.
+    # Type checkers always have typing_extensions, so this import adds no runtime dependency.
     from typing_extensions import Concatenate, ParamSpec
+
+    from confluent_kafka import Consumer, TopicPartition
 
     _P = ParamSpec('_P')
     _R = TypeVar('_R')
@@ -56,18 +55,6 @@ if TYPE_CHECKING:
         on_lost: _RebalanceCallback = _no_callback,
     ) -> None:
         """The type of AIOConsumer.subscribe(), which wraps the callbacks only when they are keyword arguments."""
-
-else:
-
-    def _lift(method: object) -> object:
-        return method
-
-    _subscribe_signature = None
-
-
-# mypy rejects an overloaded signature when it is lifted inside the decorator
-# expression, so commit() gets its signature from this name.
-_commit_signature = _lift(Consumer.commit)
 
 
 class AIOConsumer:
@@ -157,140 +144,209 @@ class AIOConsumer:
     ) -> Callable[..., Any]:
         return _common.wrap_callback(loop, callback, edit_args=edit_args, edit_kwargs=edit_kwargs)
 
-    @_common.typed_as(_lift(Consumer.poll))
-    async def poll(self, *args: Any, **kwargs: Any) -> Any:
-        """
-        Polls for a single message from the subscribed topics.
+    if TYPE_CHECKING:
+        poll = _lift(Consumer.poll)
+    else:
 
-        Performance Note:
-            For high-throughput applications, prefer consume() over poll():
-            consume() can retrieve multiple messages per call and amortize the
-            async overhead across the entire batch.
+        async def poll(self, *args: Any, **kwargs: Any) -> Any:
+            """
+            Polls for a single message from the subscribed topics.
 
-            On the other hand, poll() retrieves one message per call, which means
-            the ThreadPoolExecutor overhead is applied to each individual message.
-            This can result in lower throughput compared to the synchronous
-            consumer.poll() due to the async coordination overhead not being
-            amortized.
+            Performance Note:
+                For high-throughput applications, prefer consume() over poll():
+                consume() can retrieve multiple messages per call and amortize the
+                async overhead across the entire batch.
 
-        """
-        return await self._call(self._consumer.poll, *args, **kwargs)
+                On the other hand, poll() retrieves one message per call, which means
+                the ThreadPoolExecutor overhead is applied to each individual message.
+                This can result in lower throughput compared to the synchronous
+                consumer.poll() due to the async coordination overhead not being
+                amortized.
 
-    @_common.typed_as(_lift(Consumer.consume))
-    async def consume(self, *args: Any, **kwargs: Any) -> Any:
-        """
-        Consumes a batch of messages from the subscribed topics.
+            """
+            return await self._call(self._consumer.poll, *args, **kwargs)
 
-        Performance Note:
-            This method is recommended for high-throughput applications.
+    if TYPE_CHECKING:
+        consume = _lift(Consumer.consume)
+    else:
 
-            By retrieving multiple messages per ThreadPoolExecutor call, the async
-            coordination overhead is shared across all messages in the batch,
-            resulting in much better throughput compared to repeated poll() calls.
-        """
-        return await self._call(self._consumer.consume, *args, **kwargs)
+        async def consume(self, *args: Any, **kwargs: Any) -> Any:
+            """
+            Consumes a batch of messages from the subscribed topics.
+
+            Performance Note:
+                This method is recommended for high-throughput applications.
+
+                By retrieving multiple messages per ThreadPoolExecutor call, the async
+                coordination overhead is shared across all messages in the batch,
+                resulting in much better throughput compared to repeated poll() calls.
+            """
+            return await self._call(self._consumer.consume, *args, **kwargs)
 
     def _edit_rebalance_callbacks_args(self, args: Tuple[Any, ...]) -> Tuple[Any, ...]:
         args_list = list(args)
         args_list[0] = self
         return tuple(args_list)
 
-    @_common.typed_as(_subscribe_signature)
-    async def subscribe(self, *args: Any, **kwargs: Any) -> Any:
-        loop = asyncio.get_running_loop()
-        for callback in ['on_assign', 'on_revoke', 'on_lost']:
-            if callback in kwargs:
-                kwargs[callback] = self._wrap_callback(
-                    loop, kwargs[callback], self._edit_rebalance_callbacks_args
-                )  # noqa: E501
-        return await self._call(self._consumer.subscribe, *args, **kwargs)
+    if TYPE_CHECKING:
+        subscribe = _subscribe_signature
+    else:
 
-    @_common.typed_as(_lift(Consumer.unsubscribe))
-    async def unsubscribe(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.unsubscribe, *args, **kwargs)
+        async def subscribe(self, *args: Any, **kwargs: Any) -> Any:
+            loop = asyncio.get_running_loop()
+            for callback in ['on_assign', 'on_revoke', 'on_lost']:
+                if callback in kwargs:
+                    kwargs[callback] = self._wrap_callback(
+                        loop, kwargs[callback], self._edit_rebalance_callbacks_args
+                    )  # noqa: E501
+            return await self._call(self._consumer.subscribe, *args, **kwargs)
 
-    @_common.typed_as(_commit_signature)
-    async def commit(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.commit, *args, **kwargs)
+    if TYPE_CHECKING:
+        unsubscribe = _lift(Consumer.unsubscribe)
+    else:
 
-    @_common.typed_as(_lift(Consumer.close))
-    async def close(self, *args: Any, **kwargs: Any) -> Any:
-        try:
-            return await self._call(self._consumer.close, *args, **kwargs)
-        finally:
-            self._closed = True
-            if self._owns_executor:
-                await asyncio.get_running_loop().run_in_executor(None, self.executor.shutdown, True)
+        async def unsubscribe(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.unsubscribe, *args, **kwargs)
 
-    @_common.typed_as(_lift(Consumer.seek))
-    async def seek(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.seek, *args, **kwargs)
+    if TYPE_CHECKING:
+        commit = _lift(Consumer.commit)
+    else:
 
-    @_common.typed_as(_lift(Consumer.pause))
-    async def pause(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.pause, *args, **kwargs)
+        async def commit(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.commit, *args, **kwargs)
 
-    @_common.typed_as(_lift(Consumer.resume))
-    async def resume(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.resume, *args, **kwargs)
+    if TYPE_CHECKING:
+        close = _lift(Consumer.close)
+    else:
 
-    @_common.typed_as(_lift(Consumer.store_offsets))
-    async def store_offsets(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.store_offsets, *args, **kwargs)
+        async def close(self, *args: Any, **kwargs: Any) -> Any:
+            try:
+                return await self._call(self._consumer.close, *args, **kwargs)
+            finally:
+                self._closed = True
+                if self._owns_executor:
+                    await asyncio.get_running_loop().run_in_executor(None, self.executor.shutdown, True)
 
-    @_common.typed_as(_lift(Consumer.committed))
-    async def committed(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.committed, *args, **kwargs)
+    if TYPE_CHECKING:
+        seek = _lift(Consumer.seek)
+    else:
 
-    @_common.typed_as(_lift(Consumer.assign))
-    async def assign(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.assign, *args, **kwargs)
+        async def seek(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.seek, *args, **kwargs)
 
-    @_common.typed_as(_lift(Consumer.unassign))
-    async def unassign(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.unassign, *args, **kwargs)
+    if TYPE_CHECKING:
+        pause = _lift(Consumer.pause)
+    else:
 
-    @_common.typed_as(_lift(Consumer.incremental_assign))
-    async def incremental_assign(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.incremental_assign, *args, **kwargs)
+        async def pause(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.pause, *args, **kwargs)
 
-    @_common.typed_as(_lift(Consumer.incremental_unassign))
-    async def incremental_unassign(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.incremental_unassign, *args, **kwargs)
+    if TYPE_CHECKING:
+        resume = _lift(Consumer.resume)
+    else:
 
-    @_common.typed_as(_lift(Consumer.assignment))
-    async def assignment(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.assignment, *args, **kwargs)
+        async def resume(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.resume, *args, **kwargs)
 
-    @_common.typed_as(_lift(Consumer.position))
-    async def position(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.position, *args, **kwargs)
+    if TYPE_CHECKING:
+        store_offsets = _lift(Consumer.store_offsets)
+    else:
 
-    @_common.typed_as(_lift(Consumer.consumer_group_metadata))
-    async def consumer_group_metadata(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.consumer_group_metadata, *args, **kwargs)
+        async def store_offsets(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.store_offsets, *args, **kwargs)
 
-    @_common.typed_as(_lift(Consumer.set_sasl_credentials))
-    async def set_sasl_credentials(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.set_sasl_credentials, *args, **kwargs)
+    if TYPE_CHECKING:
+        committed = _lift(Consumer.committed)
+    else:
 
-    @_common.typed_as(_lift(Consumer.list_topics))
-    async def list_topics(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.list_topics, *args, **kwargs)
+        async def committed(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.committed, *args, **kwargs)
 
-    @_common.typed_as(_lift(Consumer.cluster_id))
-    async def cluster_id(self, *args: Any, **kwargs: Any) -> str:
-        """
-        Request the id of the cluster the consumer is connected to. See :py:func:`Consumer.cluster_id`.
+    if TYPE_CHECKING:
+        assign = _lift(Consumer.assign)
+    else:
 
-        *This API is experimental and subject to incompatible changes in future versions of the library.*
-        """
-        return await self._call(self._consumer.cluster_id, *args, **kwargs)
+        async def assign(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.assign, *args, **kwargs)
 
-    @_common.typed_as(_lift(Consumer.get_watermark_offsets))
-    async def get_watermark_offsets(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.get_watermark_offsets, *args, **kwargs)
+    if TYPE_CHECKING:
+        unassign = _lift(Consumer.unassign)
+    else:
 
-    @_common.typed_as(_lift(Consumer.offsets_for_times))
-    async def offsets_for_times(self, *args: Any, **kwargs: Any) -> Any:
-        return await self._call(self._consumer.offsets_for_times, *args, **kwargs)
+        async def unassign(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.unassign, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        incremental_assign = _lift(Consumer.incremental_assign)
+    else:
+
+        async def incremental_assign(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.incremental_assign, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        incremental_unassign = _lift(Consumer.incremental_unassign)
+    else:
+
+        async def incremental_unassign(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.incremental_unassign, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        assignment = _lift(Consumer.assignment)
+    else:
+
+        async def assignment(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.assignment, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        position = _lift(Consumer.position)
+    else:
+
+        async def position(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.position, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        consumer_group_metadata = _lift(Consumer.consumer_group_metadata)
+    else:
+
+        async def consumer_group_metadata(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.consumer_group_metadata, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        set_sasl_credentials = _lift(Consumer.set_sasl_credentials)
+    else:
+
+        async def set_sasl_credentials(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.set_sasl_credentials, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        list_topics = _lift(Consumer.list_topics)
+    else:
+
+        async def list_topics(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.list_topics, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        cluster_id = _lift(Consumer.cluster_id)
+    else:
+
+        async def cluster_id(self, *args: Any, **kwargs: Any) -> str:
+            """
+            Request the id of the cluster the consumer is connected to. See :py:func:`Consumer.cluster_id`.
+
+            *This API is experimental and subject to incompatible changes in future versions of the library.*
+            """
+            return await self._call(self._consumer.cluster_id, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        get_watermark_offsets = _lift(Consumer.get_watermark_offsets)
+    else:
+
+        async def get_watermark_offsets(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.get_watermark_offsets, *args, **kwargs)
+
+    if TYPE_CHECKING:
+        offsets_for_times = _lift(Consumer.offsets_for_times)
+    else:
+
+        async def offsets_for_times(self, *args: Any, **kwargs: Any) -> Any:
+            return await self._call(self._consumer.offsets_for_times, *args, **kwargs)
