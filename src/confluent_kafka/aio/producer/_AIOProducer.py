@@ -220,7 +220,7 @@ class AIOProducer:
 
         return result
 
-    async def flush(self, *args: Any, **kwargs: Any) -> Any:
+    async def flush(self, *args: Any, **kwargs: Any) -> int:
         """Waits until all messages are delivered or timeout
 
         This method performs a complete flush:
@@ -236,7 +236,7 @@ class AIOProducer:
         # Then flush the underlying producer and wait for delivery confirmation
         return await self._call(self._producer.flush, *args, **kwargs)
 
-    async def purge(self, *args: Any, **kwargs: Any) -> Any:
+    async def purge(self, *args: Any, **kwargs: Any) -> None:
         """Purges messages from internal queues - may block during cleanup"""
         # Cancel all pending futures
         self._batch_processor.cancel_pending_futures()
@@ -264,11 +264,11 @@ class AIOProducer:
     # TRANSACTION OPERATIONS - Kafka transaction support
     # ========================================================================
 
-    async def init_transactions(self, *args: Any, **kwargs: Any) -> Any:
+    async def init_transactions(self, *args: Any, **kwargs: Any) -> None:
         """Network call to initialize transactions"""
         return await self._call(self._producer.init_transactions, *args, **kwargs)
 
-    async def begin_transaction(self, *args: Any, **kwargs: Any) -> Any:
+    async def begin_transaction(self, *args: Any, **kwargs: Any) -> None:
         """Network call to begin transaction"""
 
         # Flush messages to set a clean state before entering a transaction
@@ -276,11 +276,11 @@ class AIOProducer:
 
         return await self._call(self._producer.begin_transaction, *args, **kwargs)
 
-    async def send_offsets_to_transaction(self, *args: Any, **kwargs: Any) -> Any:
+    async def send_offsets_to_transaction(self, *args: Any, **kwargs: Any) -> None:
         """Network call to send offsets to transaction"""
         return await self._call(self._producer.send_offsets_to_transaction, *args, **kwargs)
 
-    async def commit_transaction(self, *args: Any, **kwargs: Any) -> Any:
+    async def commit_transaction(self, *args: Any, **kwargs: Any) -> None:
         """Commit transaction after flushing all buffered messages"""
 
         # Flush to ensure messages in the local batch_processor buffer are
@@ -290,7 +290,7 @@ class AIOProducer:
         # Then commit transaction
         return await self._call(self._producer.commit_transaction, *args, **kwargs)
 
-    async def abort_transaction(self, *args: Any, **kwargs: Any) -> Any:
+    async def abort_transaction(self, *args: Any, **kwargs: Any) -> None:
         """Network call to abort transaction
 
         Messages produced before the call (i.e. inside the transaction boundary) will be aborted.
@@ -311,7 +311,7 @@ class AIOProducer:
     # AUTHENTICATION AND SECURITY
     # ========================================================================
 
-    async def set_sasl_credentials(self, *args: Any, **kwargs: Any) -> Any:
+    async def set_sasl_credentials(self, *args: Any, **kwargs: Any) -> None:
         """Authentication operation that may involve network calls"""
         return await self._call(self._producer.set_sasl_credentials, *args, **kwargs)
 

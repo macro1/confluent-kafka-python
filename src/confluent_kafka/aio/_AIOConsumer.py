@@ -14,7 +14,7 @@
 
 import asyncio
 import concurrent.futures
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 try:
     from typing import Self
@@ -24,6 +24,7 @@ except ImportError:
 
 import confluent_kafka
 
+from ..cimpl import Message, TopicPartition
 from . import _common as _common
 
 
@@ -114,7 +115,7 @@ class AIOConsumer:
     ) -> Callable[..., Any]:
         return _common.wrap_callback(loop, callback, edit_args=edit_args, edit_kwargs=edit_kwargs)
 
-    async def poll(self, *args: Any, **kwargs: Any) -> Any:
+    async def poll(self, *args: Any, **kwargs: Any) -> Optional[Message]:
         """
         Polls for a single message from the subscribed topics.
 
@@ -132,7 +133,7 @@ class AIOConsumer:
         """
         return await self._call(self._consumer.poll, *args, **kwargs)
 
-    async def consume(self, *args: Any, **kwargs: Any) -> Any:
+    async def consume(self, *args: Any, **kwargs: Any) -> List[Message]:
         """
         Consumes a batch of messages from the subscribed topics.
 
@@ -150,7 +151,7 @@ class AIOConsumer:
         args_list[0] = self
         return tuple(args_list)
 
-    async def subscribe(self, *args: Any, **kwargs: Any) -> Any:
+    async def subscribe(self, *args: Any, **kwargs: Any) -> None:
         loop = asyncio.get_running_loop()
         for callback in ['on_assign', 'on_revoke', 'on_lost']:
             if callback in kwargs:
@@ -159,13 +160,13 @@ class AIOConsumer:
                 )  # noqa: E501
         return await self._call(self._consumer.subscribe, *args, **kwargs)
 
-    async def unsubscribe(self, *args: Any, **kwargs: Any) -> Any:
+    async def unsubscribe(self, *args: Any, **kwargs: Any) -> None:
         return await self._call(self._consumer.unsubscribe, *args, **kwargs)
 
-    async def commit(self, *args: Any, **kwargs: Any) -> Any:
+    async def commit(self, *args: Any, **kwargs: Any) -> Optional[List[TopicPartition]]:
         return await self._call(self._consumer.commit, *args, **kwargs)
 
-    async def close(self, *args: Any, **kwargs: Any) -> Any:
+    async def close(self, *args: Any, **kwargs: Any) -> None:
         try:
             return await self._call(self._consumer.close, *args, **kwargs)
         finally:
@@ -173,43 +174,43 @@ class AIOConsumer:
             if self._owns_executor:
                 await asyncio.get_running_loop().run_in_executor(None, self.executor.shutdown, True)
 
-    async def seek(self, *args: Any, **kwargs: Any) -> Any:
+    async def seek(self, *args: Any, **kwargs: Any) -> None:
         return await self._call(self._consumer.seek, *args, **kwargs)
 
-    async def pause(self, *args: Any, **kwargs: Any) -> Any:
+    async def pause(self, *args: Any, **kwargs: Any) -> None:
         return await self._call(self._consumer.pause, *args, **kwargs)
 
-    async def resume(self, *args: Any, **kwargs: Any) -> Any:
+    async def resume(self, *args: Any, **kwargs: Any) -> None:
         return await self._call(self._consumer.resume, *args, **kwargs)
 
-    async def store_offsets(self, *args: Any, **kwargs: Any) -> Any:
+    async def store_offsets(self, *args: Any, **kwargs: Any) -> None:
         return await self._call(self._consumer.store_offsets, *args, **kwargs)
 
-    async def committed(self, *args: Any, **kwargs: Any) -> Any:
+    async def committed(self, *args: Any, **kwargs: Any) -> List[TopicPartition]:
         return await self._call(self._consumer.committed, *args, **kwargs)
 
-    async def assign(self, *args: Any, **kwargs: Any) -> Any:
+    async def assign(self, *args: Any, **kwargs: Any) -> None:
         return await self._call(self._consumer.assign, *args, **kwargs)
 
-    async def unassign(self, *args: Any, **kwargs: Any) -> Any:
+    async def unassign(self, *args: Any, **kwargs: Any) -> None:
         return await self._call(self._consumer.unassign, *args, **kwargs)
 
-    async def incremental_assign(self, *args: Any, **kwargs: Any) -> Any:
+    async def incremental_assign(self, *args: Any, **kwargs: Any) -> None:
         return await self._call(self._consumer.incremental_assign, *args, **kwargs)
 
-    async def incremental_unassign(self, *args: Any, **kwargs: Any) -> Any:
+    async def incremental_unassign(self, *args: Any, **kwargs: Any) -> None:
         return await self._call(self._consumer.incremental_unassign, *args, **kwargs)
 
-    async def assignment(self, *args: Any, **kwargs: Any) -> Any:
+    async def assignment(self, *args: Any, **kwargs: Any) -> List[TopicPartition]:
         return await self._call(self._consumer.assignment, *args, **kwargs)
 
-    async def position(self, *args: Any, **kwargs: Any) -> Any:
+    async def position(self, *args: Any, **kwargs: Any) -> List[TopicPartition]:
         return await self._call(self._consumer.position, *args, **kwargs)
 
     async def consumer_group_metadata(self, *args: Any, **kwargs: Any) -> Any:
         return await self._call(self._consumer.consumer_group_metadata, *args, **kwargs)
 
-    async def set_sasl_credentials(self, *args: Any, **kwargs: Any) -> Any:
+    async def set_sasl_credentials(self, *args: Any, **kwargs: Any) -> None:
         return await self._call(self._consumer.set_sasl_credentials, *args, **kwargs)
 
     async def list_topics(self, *args: Any, **kwargs: Any) -> Any:
@@ -223,8 +224,8 @@ class AIOConsumer:
         """
         return await self._call(self._consumer.cluster_id, *args, **kwargs)
 
-    async def get_watermark_offsets(self, *args: Any, **kwargs: Any) -> Any:
+    async def get_watermark_offsets(self, *args: Any, **kwargs: Any) -> Tuple[int, int]:
         return await self._call(self._consumer.get_watermark_offsets, *args, **kwargs)
 
-    async def offsets_for_times(self, *args: Any, **kwargs: Any) -> Any:
+    async def offsets_for_times(self, *args: Any, **kwargs: Any) -> List[TopicPartition]:
         return await self._call(self._consumer.offsets_for_times, *args, **kwargs)
