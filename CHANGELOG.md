@@ -48,6 +48,11 @@
   could be built from source: the `google-re2<1.1.20251105` pin, kept for Python 3.9
   wheels, excluded the first google-re2 release with Python 3.14 wheels. It now
   applies to Python 3.9 only.
+- Fix type hints of `Consumer` and `Producer`. `list_topics()` now has the result type
+  `ClusterMetadata`, not `Any`. The parameters of `Consumer.assign()`,
+  `incremental_assign()` and `incremental_unassign()`, and of `Producer.init_transactions()`,
+  `send_offsets_to_transaction()`, `commit_transaction()` and `abort_transaction()` are
+  now positional-only, as the methods raise `TypeError` for a keyword argument.
 
 ## v2.16.2
 
