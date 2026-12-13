@@ -155,7 +155,7 @@ class AsyncDeserializingConsumer(AIOConsumer, Generic[K, V]):
         """
         result = None
         if not self._closed:
-            result = await super().close(*args, **kwargs)
+            result = await super().close(*args, **kwargs)  # type: ignore[func-returns-value]
         owned, self._owned_serdes = self._owned_serdes, []
         await async_close_serdes(owned)
         return result
@@ -217,7 +217,7 @@ class AsyncDeserializingConsumer(AIOConsumer, Generic[K, V]):
 
             ValueDeserializationError: If an error occurs during value deserialization.
         """
-        msgs = await super().consume(num_messages, timeout)
+        msgs: List["Message[Any, Any]"] = await super().consume(num_messages, timeout)
 
         result: List["Message[K, V]"] = []
         for msg in msgs:

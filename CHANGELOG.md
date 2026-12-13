@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Enhancements
+- `AIOConsumer` and `AIOProducer` methods that take the arguments of the `Consumer` or
+  `Producer` method of the same name now have its type hints. `AIOConsumer.subscribe()`
+  callbacks are typed as keyword-only coroutine functions.
+
 ### Fixes
 - Fix a slowdown of `AvroSerializer` and `AvroDeserializer` (#2255): they expanded the
   schema with `fastavro.expand_schema` and walked it for inline tags on every message.

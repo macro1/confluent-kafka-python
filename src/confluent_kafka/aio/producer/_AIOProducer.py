@@ -15,7 +15,7 @@
 import asyncio
 import concurrent.futures
 import logging
-from typing import Any, Callable, Dict, Optional
+from typing import TYPE_CHECKING, Any, Callable, Coroutine, Dict, Optional, TypeVar
 
 try:
     from typing import Self
@@ -24,11 +24,33 @@ except ImportError:
     from typing_extensions import Self
 
 import confluent_kafka
+from confluent_kafka import Producer
 
 from .. import _common as _common
 from ._buffer_timeout_manager import BufferTimeoutManager
 from ._kafka_batch_executor import ProducerBatchExecutor
 from ._producer_batch_processor import ProducerBatchManager
+
+if TYPE_CHECKING:
+    # ParamSpec and Concatenate only mean anything to a type checker, and type
+    # checkers always have typing_extensions available, so the runtime below
+    # needs neither and this costs no dependency on any Python version.
+    from typing_extensions import Concatenate, ParamSpec
+
+    _P = ParamSpec('_P')
+    _R = TypeVar('_R')
+
+    def _lift(
+        method: Callable[Concatenate[Producer, _P], _R],
+    ) -> Callable[Concatenate['AIOProducer', _P], Coroutine[Any, Any, _R]]:
+        """The type of a Producer method as an AIOProducer coroutine method."""
+        ...
+
+else:
+
+    def _lift(method: object) -> object:
+        return method
+
 
 logger = logging.getLogger(__name__)
 
@@ -220,6 +242,7 @@ class AIOProducer:
 
         return result
 
+    @_common.typed_as(_lift(Producer.flush))
     async def flush(self, *args: Any, **kwargs: Any) -> Any:
         """Waits until all messages are delivered or timeout
 
@@ -236,6 +259,7 @@ class AIOProducer:
         # Then flush the underlying producer and wait for delivery confirmation
         return await self._call(self._producer.flush, *args, **kwargs)
 
+    @_common.typed_as(_lift(Producer.purge))
     async def purge(self, *args: Any, **kwargs: Any) -> Any:
         """Purges messages from internal queues - may block during cleanup"""
         # Cancel all pending futures
@@ -249,9 +273,11 @@ class AIOProducer:
 
         return await self._call(self._producer.purge, *args, **kwargs)
 
+    @_common.typed_as(_lift(Producer.list_topics))
     async def list_topics(self, *args: Any, **kwargs: Any) -> Any:
         return await self._call(self._producer.list_topics, *args, **kwargs)
 
+    @_common.typed_as(_lift(Producer.cluster_id))
     async def cluster_id(self, *args: Any, **kwargs: Any) -> str:
         """
         Request the id of the cluster the producer is connected to. See :py:func:`Producer.cluster_id`.
@@ -264,10 +290,12 @@ class AIOProducer:
     # TRANSACTION OPERATIONS - Kafka transaction support
     # ========================================================================
 
+    @_common.typed_as(_lift(Producer.init_transactions))
     async def init_transactions(self, *args: Any, **kwargs: Any) -> Any:
         """Network call to initialize transactions"""
         return await self._call(self._producer.init_transactions, *args, **kwargs)
 
+    @_common.typed_as(_lift(Producer.begin_transaction))
     async def begin_transaction(self, *args: Any, **kwargs: Any) -> Any:
         """Network call to begin transaction"""
 
@@ -276,10 +304,12 @@ class AIOProducer:
 
         return await self._call(self._producer.begin_transaction, *args, **kwargs)
 
+    @_common.typed_as(_lift(Producer.send_offsets_to_transaction))
     async def send_offsets_to_transaction(self, *args: Any, **kwargs: Any) -> Any:
         """Network call to send offsets to transaction"""
         return await self._call(self._producer.send_offsets_to_transaction, *args, **kwargs)
 
+    @_common.typed_as(_lift(Producer.commit_transaction))
     async def commit_transaction(self, *args: Any, **kwargs: Any) -> Any:
         """Commit transaction after flushing all buffered messages"""
 
@@ -290,6 +320,7 @@ class AIOProducer:
         # Then commit transaction
         return await self._call(self._producer.commit_transaction, *args, **kwargs)
 
+    @_common.typed_as(_lift(Producer.abort_transaction))
     async def abort_transaction(self, *args: Any, **kwargs: Any) -> Any:
         """Network call to abort transaction
 
@@ -311,6 +342,7 @@ class AIOProducer:
     # AUTHENTICATION AND SECURITY
     # ========================================================================
 
+    @_common.typed_as(_lift(Producer.set_sasl_credentials))
     async def set_sasl_credentials(self, *args: Any, **kwargs: Any) -> Any:
         """Authentication operation that may involve network calls"""
         return await self._call(self._producer.set_sasl_credentials, *args, **kwargs)
