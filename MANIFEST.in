@@ -3,5 +3,7 @@ include LICENSE
 include src/confluent_kafka/src/*.[ch]
 include src/confluent_kafka/py.typed
 include src/confluent_kafka/cimpl.pyi
+include src/confluent_kafka/aio/_AIOConsumer.pyi
+include src/confluent_kafka/aio/producer/_AIOProducer.pyi
 prune tests
 prune docs

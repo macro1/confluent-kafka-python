@@ -24,6 +24,16 @@ This script should be used to update the `KafkaError` stub class with the up-to-
 error codes supported by `librdkafka`
 
 
+## generate_aio_stubs.py
+
+Run `tools/generate_aio_stubs.py` after you change the `Consumer` or `Producer` class in
+`src/confluent_kafka/cimpl.pyi`, or add a method to `AIOConsumer` or `AIOProducer`. It writes
+the stub signatures of the asyncio client methods that pass their arguments to the method of
+the same name.
+
+Running it with `--check` prints the difference and fails if a stub is not up to date.
+
+
 ## manylinux build
 
 To build the manylinux Python packages follow these steps:

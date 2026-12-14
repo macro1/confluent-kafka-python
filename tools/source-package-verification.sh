@@ -60,6 +60,9 @@ fi
 echo "Checking for uncommitted changes in generated _sync directories"
 python3 tools/unasync.py --check
 
+echo "Checking that the asyncio client stubs match cimpl.pyi"
+python3 tools/generate_aio_stubs.py --check
+
 uv pip install .
 
 echo "Checking if KafkaError stub has up to date error codes"
@@ -79,6 +82,8 @@ if [[ $OS_NAME == linux && $ARCH == x64 ]]; then
 
         echo "Running mypy type checking ..."
         python3 -m mypy src/confluent_kafka
+        # mypy reads a .pyi file instead of the .py file beside it, so the bodies get a run of their own.
+        python3 -m mypy src/confluent_kafka/aio/_AIOConsumer.py src/confluent_kafka/aio/producer/_AIOProducer.py
 
         uv pip install -r requirements/requirements-docs.txt
         if [[ $FREE_THREADED == "1" ]]; then

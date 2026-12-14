@@ -19,6 +19,7 @@ docs:
 
 mypy:
 	python3 -m mypy src/confluent_kafka
+	python3 -m mypy src/confluent_kafka/aio/_AIOConsumer.py src/confluent_kafka/aio/producer/_AIOProducer.py
 
 style-check:
 	@(tools/style-format.sh \
